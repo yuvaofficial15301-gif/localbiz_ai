@@ -10,6 +10,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/widgets.dart';
 
+/// PIN-only lock screen.
 class LockScreen extends ConsumerStatefulWidget {
   const LockScreen({super.key});
 
@@ -97,7 +98,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       _msg = '';
     });
 
-    if (_len > 0 && _pin.length == _len) {
+    // Automatically verify after the final digit.
+    if (_pin.length == max) {
       _submit();
     }
   }
@@ -107,7 +109,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
     if (_pin.length < 4) {
       setState(() {
-        _msg = 'Enter your 4-digit PIN';
+        _msg = 'Enter your PIN';
       });
       return;
     }
@@ -166,44 +168,44 @@ class _LockScreenState extends ConsumerState<LockScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(
               horizontal: 24,
-              vertical: 32,
+              vertical: 28,
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 380),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Logo
+                  // Existing application logo.
                   const AppLogo(size: 84),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
 
-                  // App name
+                  // Application name.
                   const Text(
                     'LocalBiz AI',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 28,
+                      fontSize: 27,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: -0.7,
+                      letterSpacing: -0.5,
                       color: AppColors.primary,
                     ),
                   ),
 
-                  const SizedBox(height: 7),
+                  const SizedBox(height: 8),
 
                   Text(
                     'Welcome back',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.text.withValues(alpha: 0.65),
+                      color: AppColors.text.withOpacity(0.65),
                     ),
                   ),
 
-                  const SizedBox(height: 38),
+                  const SizedBox(height: 36),
 
-                  // PIN heading
+                  // PIN heading.
                   const Text(
                     'Enter your PIN',
                     style: TextStyle(
@@ -213,20 +215,20 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 8),
 
                   Text(
                     'Enter your security code to continue',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
-                      color: AppColors.text.withValues(alpha: 0.6),
+                      color: AppColors.text.withOpacity(0.6),
                     ),
                   ),
 
                   const SizedBox(height: 28),
 
-                  // PIN indicators
+                  // Animated PIN indicators.
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -235,7 +237,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                           duration: const Duration(milliseconds: 180),
                           curve: Curves.easeOut,
                           margin: const EdgeInsets.symmetric(
-                            horizontal: 9,
+                            horizontal: 8,
                           ),
                           width: 17,
                           height: 17,
@@ -245,8 +247,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                                 ? AppColors.primary
                                 : Colors.transparent,
                             border: Border.all(
-                              color: AppColors.primary.withValues(
-                                alpha: i < _pin.length ? 1 : 0.5,
+                              color: AppColors.primary.withOpacity(
+                                i < _pin.length ? 1 : 0.5,
                               ),
                               width: 1.8,
                             ),
@@ -257,9 +259,9 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
                   const SizedBox(height: 20),
 
-                  // Error and lock timer
+                  // Status message.
                   SizedBox(
-                    height: 24,
+                    height: 25,
                     child: Center(
                       child: Text(
                         wait > 0
@@ -277,24 +279,17 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
 
-                  // Keypad
+                  // Numeric keypad.
                   _pad(wait > 0),
 
-                  // Biometric authentication
+                  // Fingerprint authentication.
                   if (_bio) ...[
-                    const SizedBox(height: 25),
+                    const SizedBox(height: 22),
 
                     TextButton.icon(
                       onPressed: _busy ? null : _biometric,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                      ),
                       icon: const Icon(
                         Icons.fingerprint_rounded,
                         size: 27,
@@ -306,19 +301,26 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                      ),
                     ),
                   ],
 
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 24),
 
-                  // Security footer
+                  // Security footer.
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         Icons.lock_outline_rounded,
                         size: 14,
-                        color: AppColors.text.withValues(alpha: 0.5),
+                        color: AppColors.text.withOpacity(0.5),
                       ),
                       const SizedBox(width: 7),
                       Text(
@@ -326,7 +328,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: AppColors.text.withValues(alpha: 0.55),
+                          color: AppColors.text.withOpacity(0.55),
                         ),
                       ),
                     ],
@@ -340,6 +342,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     );
   }
 
+  // Numeric keypad without erase or confirm buttons.
   Widget _pad(bool disabled) {
     Widget key(String label) {
       return Padding(
@@ -354,16 +357,12 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.white,
               foregroundColor: AppColors.text,
-              disabledBackgroundColor: Colors.white.withValues(
-                alpha: 0.5,
-              ),
               elevation: 2,
-              shadowColor: AppColors.text.withValues(alpha: 0.10),
+              shadowColor: AppColors.text.withOpacity(0.10),
+              padding: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              padding: EdgeInsets.zero,
-              splashFactory: InkRipple.splashFactory,
             ),
             child: Text(
               label,
@@ -392,6 +391,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             ],
           ),
 
+        // Zero centered at the bottom.
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
