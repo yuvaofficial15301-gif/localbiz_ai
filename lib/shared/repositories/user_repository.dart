@@ -96,7 +96,7 @@ class UserRepository {
     }
     if (name.trim().isEmpty) throw AppError('invalid', 'Name is required');
     if (!SecurityService.validPin(pin)) {
-      throw AppError('invalid', 'PIN must be 4 to 6 digits');
+      throw AppError('invalid', 'PIN must be exactly 4 digits');
     }
     if (await pinInUse(pin)) {
       throw AppError('pin_in_use',
@@ -122,7 +122,7 @@ class UserRepository {
       throw PermissionDenied(Perm.manageUsers);
     }
     if (!SecurityService.validPin(newPin)) {
-      throw AppError('invalid', 'PIN must be 4 to 6 digits');
+      throw AppError('invalid', 'PIN must be exactly 4 digits');
     }
     if (userId == s.userId && !await verifyPin(userId, oldPin)) {
       throw AppError('bad_pin', 'Current PIN is incorrect');
@@ -136,6 +136,10 @@ class UserRepository {
     await db.transaction((txn) async {
       await txn.update('users', {'pin_hash': hash, 'pin_salt': salt},
           where: 'id = ?', whereArgs: [userId]);
+      if (s.isOwner && userId == s.userId) {
+        await txn.insert('app_settings', {'key': 'pin_len', 'value': '${newPin.length}'},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
       await AuditService.log(txn, s.name, 'pin_changed', 'user $userId');
     });
   }
