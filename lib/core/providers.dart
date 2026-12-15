@@ -125,6 +125,10 @@ class AuthController extends StateNotifier<AuthState> {
     }
     await svc.settings.setInt('fail_count', 0);
     await svc.settings.set('lock_until', '');
+    // older installs: remember how many digits the PIN has (for the dots)
+    if (await svc.settings.getInt('pin_len') == 0) {
+      await svc.settings.setInt('pin_len', pin.length);
+    }
     final s = await svc.users.sessionFor(userId);
     if (s == null) return 'wrong';
     await svc.audit.db.insert('audit_logs', {
@@ -253,6 +257,21 @@ class AssistantController extends StateNotifier<AssistantState> {
     _add(true, t);
     state = state.copyWith(busy: true, partial: '');
     final r = await engine.handle(t);
+    _apply(r);
+  }
+
+  /// Voice input: the recogniser's alternative transcriptions are all tried and
+  /// the one the command engine understands best is used.
+  Future<void> submitVoice(List<String> candidates) async {
+    final clean = <String>[];
+    for (final c in candidates) {
+      final t = c.trim();
+      if (t.isNotEmpty && !clean.contains(t)) clean.add(t);
+    }
+    if (clean.isEmpty || state.busy) return;
+    _add(true, clean.first);
+    state = state.copyWith(busy: true, partial: '');
+    final r = await engine.handleVoice(clean);
     _apply(r);
   }
 
