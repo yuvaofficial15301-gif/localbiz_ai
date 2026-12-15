@@ -23,10 +23,15 @@ void main() {
       expect(p.phone, '');
       expect(p.currency, '₹');
     });
+    test('remembers the PIN length for the lock screen', () async {
+      final rows = await f.db.query('app_settings', where: "key = 'pin_len'");
+      expect(rows.single['value'], '4');
+    });
     test('requires names and a valid PIN; cannot register twice', () async {
       final g = await Fixture.create(register: false);
       expect(() => g.shop.register(ownerName: '', shopName: 'x', category: '', language: 'en', pin: '1234'), throwsA(isA<AppError>()));
       expect(() => g.shop.register(ownerName: 'a', shopName: 'x', category: '', language: 'en', pin: '12'), throwsA(isA<AppError>()));
+      expect(() => g.shop.register(ownerName: 'a', shopName: 'x', category: '', language: 'en', pin: '123456'), throwsA(isA<AppError>()));
       await g.shop.register(ownerName: 'a', shopName: 'x', category: '', language: 'en', pin: '1234');
       expect(() => g.shop.register(ownerName: 'b', shopName: 'y', category: '', language: 'en', pin: '1234'), throwsA(isA<AppError>()));
       await g.close();
