@@ -60,22 +60,31 @@ class VoiceService {
     return null;
   }
 
+  /// Listens once. [onResult] receives the best text plus the recogniser's
+  /// alternative transcriptions (useful when a product name is misheard).
   Future<bool> listen({
     required String localeId,
     required bool onDeviceOnly,
-    required void Function(String text, bool isFinal) onResult,
+    required void Function(String text, bool isFinal, List<String> alternates) onResult,
+    void Function(double level)? onLevel,
   }) async {
     if (!await init()) return false;
     try {
       await _stt.listen(
-        onResult: (r) => onResult(r.recognizedWords, r.finalResult),
+        onResult: (r) => onResult(
+          r.recognizedWords,
+          r.finalResult,
+          r.alternates.map((a) => a.recognizedWords).toList(),
+        ),
         localeId: localeId,
-        listenFor: const Duration(seconds: 25),
-        pauseFor: const Duration(seconds: 3),
+        listenFor: const Duration(seconds: 40),
+        pauseFor: const Duration(seconds: 5),
+        onSoundLevelChange: onLevel,
         listenOptions: stt.SpeechListenOptions(
           partialResults: true,
           onDevice: onDeviceOnly,
-          cancelOnError: true,
+          cancelOnError: false,
+          listenMode: stt.ListenMode.dictation,
         ),
       );
       return true;
