@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/languages.dart';
@@ -163,22 +164,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     ? 'Shop opening date (optional)'
                     : 'Opened on ${dateOnly(_opening!)}'),
               ),
-              const SectionTitle('OWNER PIN (4 TO 6 DIGITS)'),
+              const SectionTitle('OWNER PIN (4 DIGITS)'),
               TextFormField(
                 controller: _pin,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Create PIN *'),
+                maxLength: 4,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Create 4-digit PIN *', counterText: ''),
                 validator: (v) =>
-                    SecurityService.validPin(v ?? '') ? null : 'Use 4 to 6 digits',
+                    SecurityService.validPin(v ?? '') ? null : 'Enter exactly 4 digits',
               ),
               TextFormField(
                 controller: _pin2,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Confirm PIN *'),
+                maxLength: 4,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Confirm PIN *', counterText: ''),
                 validator: (v) => v == _pin.text ? null : 'PINs do not match',
               ),
               const SizedBox(height: 8),
