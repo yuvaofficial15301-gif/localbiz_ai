@@ -209,8 +209,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             key('', icon: Icons.backspace_outlined, onTap: () {
               if (_pin.isNotEmpty) setState(() => _pin = _pin.substring(0, _pin.length - 1));
             }),
-            key('0', onTap: () => _digit('0')),
-            key('', icon: Icons.check_rounded, primary: true, onTap: _submit),
+           
+            
           ],
         ),
       ],
