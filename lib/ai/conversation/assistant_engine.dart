@@ -165,6 +165,33 @@ class AssistantEngine {
     }
   }
 
+  /// Picks the transcription the command engine understands best
+  /// (known intent + matched product + quantity), then handles it.
+  Future<AssistantReply> handleVoice(List<String> candidates) async {
+    final s = getSession();
+    if (s == null || candidates.length == 1) return handle(candidates.first);
+    try {
+      final refs = await _refs(s);
+      var best = candidates.first;
+      var bestScore = -1;
+      for (final c in candidates.take(6)) {
+        final p = IntentParser.parse(c, refs);
+        var score = 0;
+        if (p.type != IntentType.unknown) score += 4;
+        if (p.type == IntentType.productInfo) score -= 2;
+        if (p.product != null) score += 2;
+        if (p.qtyMilli != null || p.amountPaise != null) score += 1;
+        if (score > bestScore) {
+          bestScore = score;
+          best = c;
+        }
+      }
+      return handle(best);
+    } catch (_) {
+      return handle(candidates.first);
+    }
+  }
+
   AssistantReply _error(Object e) {
     if (e is PermissionDenied) {
       final owner = e.permission == Perm.viewWholesale ||
