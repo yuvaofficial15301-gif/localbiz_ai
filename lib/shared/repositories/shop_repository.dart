@@ -36,7 +36,7 @@ class ShopRepository {
       throw AppError('invalid', 'Shop name is required');
     }
     if (!SecurityService.validPin(pin)) {
-      throw AppError('invalid', 'PIN must be 4 to 6 digits');
+      throw AppError('invalid', 'PIN must be exactly 4 digits');
     }
     if (await profile() != null) {
       throw AppError('duplicate', 'Shop is already registered');
@@ -64,6 +64,9 @@ class ShopRepository {
         'active': 1,
         'created_at': nowIso(),
       });
+      // the lock screen shows this many dots and signs in automatically
+      await txn.insert('app_settings', {'key': 'pin_len', 'value': '4'},
+          conflictAlgorithm: ConflictAlgorithm.replace);
       await AuditService.log(txn, ownerName.trim(), 'shop_registered', shopName.trim());
     });
   }
