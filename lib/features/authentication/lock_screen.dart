@@ -19,6 +19,7 @@ class LockScreen extends ConsumerStatefulWidget {
 class _LockScreenState extends ConsumerState<LockScreen> {
   String _pin = '';
   String _msg = '';
+  int _len = 0; // PIN length (0 = not known yet on older installs)
   bool _bio = false;
   bool _busy = false;
   Timer? _tick;
@@ -39,9 +40,14 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   }
 
   Future<void> _load() async {
-    final bio = await ref.read(svcProvider).settings.getBool('biometric_enabled');
+    final settings = ref.read(svcProvider).settings;
+    final bio = await settings.getBool('biometric_enabled');
+    final len = await settings.getInt('pin_len');
     if (!mounted) return;
-    setState(() => _bio = bio);
+    setState(() {
+      _bio = bio;
+      _len = len;
+    });
     if (bio) _biometric();
   }
 
@@ -62,18 +68,21 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   }
 
   void _digit(String d) {
-    if (_busy || _pin.length >= 6) return;
+    final max = _len > 0 ? _len : 6;
+    if (_busy || _pin.length >= max) return;
     HapticFeedback.selectionClick();
     setState(() {
       _pin += d;
       _msg = '';
     });
+    // sign in automatically as soon as the last digit is typed
+    if (_len > 0 && _pin.length == _len) _submit();
   }
 
   Future<void> _submit() async {
     if (_busy) return;
     if (_pin.length < 4) {
-      setState(() => _msg = 'Enter 4 to 6 digits');
+      setState(() => _msg = 'Enter your 4-digit PIN');
       return;
     }
     setState(() => _busy = true);
@@ -85,6 +94,12 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       if (err == 'wrong') _msg = 'Wrong PIN. Try again.';
       if (err == 'locked') _msg = 'Too many wrong tries. Please wait.';
     });
+    if (err == null) {
+      // the lock screen disappears; nothing else to do
+    } else {
+      final len = await ref.read(svcProvider).settings.getInt('pin_len');
+      if (mounted) setState(() => _len = len);
+    }
     if (err == 'wrong') HapticFeedback.heavyImpact();
   }
 
@@ -114,7 +129,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (var i = 0; i < 6; i++)
+                    for (var i = 0; i < (_len > 0 ? _len : 6); i++)
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 120),
                         margin: const EdgeInsets.all(7),
