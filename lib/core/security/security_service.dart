@@ -48,7 +48,8 @@ class SecurityService {
     return constantTimeEquals(computed, stored);
   }
 
-  static bool validPin(String pin) => RegExp(r'^\d{4,6}$').hasMatch(pin);
+  /// New PINs are exactly 4 digits (short and quick to type).
+  static bool validPin(String pin) => RegExp(r'^\d{4}$').hasMatch(pin);
 
   static bool constantTimeEquals(String a, String b) {
     if (a.length != b.length) return false;
