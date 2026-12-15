@@ -805,9 +805,9 @@ class _SecurityPageState extends ConsumerState<SecurityPage> {
     final s = sess(ref);
     final oldPin = await askPin(context, title: 'Current PIN');
     if (oldPin == null || !mounted) return;
-    final newPin = await askPin(context, title: 'New PIN (4 to 6 digits)');
+    final newPin = await askPin(context, title: 'New PIN (4 digits)', digits: 4);
     if (newPin == null || !mounted) return;
-    final again = await askPin(context, title: 'Repeat new PIN');
+    final again = await askPin(context, title: 'Repeat new PIN', digits: 4);
     if (again != newPin) {
       if (mounted) toast(context, 'PINs do not match', error: true);
       return;
@@ -939,7 +939,7 @@ class _StaffPageState extends ConsumerState<StaffPage> {
     );
     if (r == null || !mounted) return;
     role = r;
-    final pin = await askPin(context, title: 'Set a PIN for $name');
+    final pin = await askPin(context, title: 'Set a 4-digit PIN for $name', digits: 4);
     if (pin == null) return;
     try {
       await ref.read(svcProvider).users.create(sess(ref), name, role, pin);
