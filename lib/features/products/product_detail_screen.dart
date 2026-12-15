@@ -44,6 +44,7 @@ class ProductDetailScreen extends ConsumerWidget {
     if (!context.mounted) return;
     final txt = await askText(context, 'New $type price',
         label: 'Price (${Money.symbol})',
+        numeric: true,
         initial: Money.plain(type == 'retail' ? p.retail : p.wholesale));
     if (txt == null) return;
     final v = Money.parse(txt);
@@ -62,7 +63,8 @@ class ProductDetailScreen extends ConsumerWidget {
   Future<void> _stock(BuildContext context, WidgetRef ref, Product p, String mode) async {
     final txt = await askText(context,
         mode == 'in' ? 'Add stock' : (mode == 'out' ? 'Remove stock' : 'Set counted stock'),
-        label: 'Quantity (${p.unit})');
+        label: 'Quantity (${p.unit})',
+        numeric: true);
     if (txt == null) return;
     final q = Qty.parse(txt);
     if (q == null) {
