@@ -114,6 +114,25 @@ void main() {
     });
   });
 
+  group('Voice alternatives', () {
+    test('the transcription the engine understands is used', () async {
+      final f = await Fixture.create();
+      await f.seedBasics();
+      final e = f.engine();
+      // the recogniser's first guess is wrong, a later alternative is right
+      final r = await e.handleVoice(['Marry price enna', 'Rice price enna', 'Rise pries']);
+      expect(r.text, contains('₹60'));
+      await f.close();
+    });
+    test('a single candidate is handled directly', () async {
+      final f = await Fixture.create();
+      await f.seedBasics();
+      final r = await f.engine().handleVoice(['Sugar stock evlo?']);
+      expect(r.text, 'Sugar stock is 10 kg.');
+      await f.close();
+    });
+  });
+
   group('Tanglish replies', () {
     test('Roman text is shown, Tamil script is prepared for the Tamil voice', () async {
       final f = await Fixture.create();
