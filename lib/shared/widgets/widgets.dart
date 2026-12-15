@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
 
@@ -311,7 +312,9 @@ Future<bool> askConfirm(BuildContext context, String title, String body,
 }
 
 /// Asks for a PIN (step-up authentication). Returns null if cancelled.
-Future<String?> askPin(BuildContext context, {String title = 'Enter PIN'}) async {
+/// Shows a digits-only keypad. Use [digits] = 4 when choosing a NEW PIN.
+Future<String?> askPin(BuildContext context,
+    {String title = 'Enter PIN', int digits = 6}) async {
   final ctl = TextEditingController();
   final r = await showDialog<String>(
     context: context,
@@ -322,9 +325,12 @@ Future<String?> askPin(BuildContext context, {String title = 'Enter PIN'}) async
         autofocus: true,
         obscureText: true,
         keyboardType: TextInputType.number,
-        maxLength: 6,
-        decoration: const InputDecoration(labelText: 'PIN'),
-        style: const TextStyle(fontSize: 22, letterSpacing: 6),
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        maxLength: digits,
+        textAlign: TextAlign.center,
+        decoration: const InputDecoration(counterText: ''),
+        style: const TextStyle(fontSize: 26, letterSpacing: 10),
+        onSubmitted: (v) => Navigator.pop(c, v),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
@@ -335,8 +341,13 @@ Future<String?> askPin(BuildContext context, {String title = 'Enter PIN'}) async
   return (r == null || r.isEmpty) ? null : r;
 }
 
+/// Text prompt. With [numeric] the phone shows a numbers-only keypad and
+/// only digits and a decimal point can be typed (for quantities and prices).
 Future<String?> askText(BuildContext context, String title,
-    {String label = '', bool obscure = false, String initial = ''}) async {
+    {String label = '',
+    bool obscure = false,
+    String initial = '',
+    bool numeric = false}) async {
   final ctl = TextEditingController(text: initial);
   final r = await showDialog<String>(
     context: context,
@@ -346,6 +357,12 @@ Future<String?> askText(BuildContext context, String title,
         controller: ctl,
         autofocus: true,
         obscureText: obscure,
+        keyboardType:
+            numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        inputFormatters:
+            numeric ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))] : null,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (v) => Navigator.pop(c, v),
         decoration: InputDecoration(labelText: label),
       ),
       actions: [
