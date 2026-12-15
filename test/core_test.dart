@@ -103,6 +103,8 @@ void main() {
     test('PIN validation', () {
       expect(SecurityService.validPin('1234'), isTrue);
       expect(SecurityService.validPin('123'), isFalse);
+      expect(SecurityService.validPin('12345'), isFalse); // PINs are exactly 4 digits
+      expect(SecurityService.validPin('123456'), isFalse);
       expect(SecurityService.validPin('1234567'), isFalse);
       expect(SecurityService.validPin('12a4'), isFalse);
     });
