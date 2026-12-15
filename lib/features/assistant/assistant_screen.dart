@@ -27,6 +27,20 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   String _voiceNote = '';
   bool _askingConsent = false;
 
+  // ---- one voice "session" = the user tapped the mic once. It keeps
+  // listening (restarting the phone's recogniser when it stops early) until
+  // the user speaks a full sentence, taps stop, or ~25 seconds pass.
+  bool _session = false;
+  bool _onDevice = true;
+  bool _restarting = false;
+  int _restarts = 0;
+  DateTime _sessionStart = DateTime.now();
+  String _lastText = '';
+  List<String> _lastAlts = const [];
+  String? _locale;
+  Lang? _lang;
+  double _level = 0;
+
   @override
   void initState() {
     super.initState();
@@ -37,9 +51,11 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
 
   @override
   void dispose() {
+    _session = false;
     _text.dispose();
     _scroll.dispose();
-    ref.read(svcProvider).voice.cancelListening();
+    final v = ref.read(svcProvider).voice;
+    v.cancelListening();
     super.dispose();
   }
 
@@ -57,82 +73,157 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     return Languages.byCode(ref.read(langProvider));
   }
 
+  List<String> _candidates() {
+    final out = <String>[];
+    for (final c in [_lastText, ..._lastAlts]) {
+      final t = c.trim();
+      if (t.isNotEmpty && !out.contains(t)) out.add(t);
+    }
+    return out;
+  }
+
   /// Starts recognition only because the user tapped the mic.
   Future<void> _toggleMic() async {
-    final ctl = ref.read(assistantProvider.notifier);
     final svc = ref.read(svcProvider);
-    if (ref.read(assistantProvider).listening) {
-      await svc.voice.stopListening();
-      ctl.setListening(false);
+    if (_session) {
+      await _finish(submit: true);
       return;
     }
     await svc.voice.stopSpeaking();
-    final offlineOnly = await svc.settings.getBool('voice_offline_only', def: true);
-    await _startListening(onDeviceOnly: offlineOnly);
-  }
-
-  Future<void> _startListening({required bool onDeviceOnly}) async {
-    final ctl = ref.read(assistantProvider.notifier);
-    final svc = ref.read(svcProvider);
+    _onDevice = await svc.settings.getBool('voice_offline_only', def: true);
     final override = await svc.settings.get('speech_locale');
-    final lang = _speechLang(override);
+    _lang = _speechLang(override);
     final ok = await svc.voice.init();
     if (!ok) {
       setState(() => _voiceNote =
           'Speech recognition is not available on this phone. You can type your command instead.');
       return;
     }
-    var locale = await svc.voice.resolveLocale(lang.speechLocale);
-    // Tanglish / English fall back to any English recogniser the phone has.
+    var locale = await svc.voice.resolveLocale(_lang!.speechLocale);
     locale ??= await svc.voice.resolveLocale('en_US');
     if (locale == null) {
       setState(() => _voiceNote =
-          '${lang.name} speech is not available on this phone. Type your command, or pick another speaking language in Settings → Voice.');
+          '${_lang!.name} speech is not available on this phone. Type your command, or pick another speaking language in Settings → Voice.');
       return;
     }
-    svc.voice.onError = (e) => _onVoiceError(e, lang, onDeviceOnly);
-    svc.voice.onStatus = (s) {
-      if (!mounted) return;
-      if (s == 'done' || s == 'notListening') ctl.setListening(false);
-    };
+    _locale = locale;
+    _session = true;
+    _restarts = 0;
+    _lastText = '';
+    _lastAlts = const [];
+    _sessionStart = DateTime.now();
     setState(() => _voiceNote = '');
+    await _listenOnce();
+  }
+
+  Future<void> _listenOnce() async {
+    if (!_session || !mounted) return;
+    final ctl = ref.read(assistantProvider.notifier);
+    final svc = ref.read(svcProvider);
+    svc.voice.onError = (e) => _onVoiceError(e);
+    svc.voice.onStatus = (s) {
+      if (s == 'done' || s == 'notListening') _onEnded();
+    };
     ctl.setListening(true);
     final started = await svc.voice.listen(
-      localeId: locale,
-      onDeviceOnly: onDeviceOnly,
-      onResult: (text, isFinal) {
+      localeId: _locale!,
+      onDeviceOnly: _onDevice,
+      onLevel: (l) {
         if (!mounted) return;
+        final v = ((l + 2) / 12).clamp(0.0, 1.0).toDouble();
+        setState(() => _level = v);
+      },
+      onResult: (text, isFinal, alts) {
+        if (!mounted || !_session) return;
+        _lastText = text;
+        _lastAlts = alts;
         ctl.setPartial(text);
-        if (isFinal) {
-          ctl.setListening(false);
-          if (text.trim().isNotEmpty) ctl.submit(text);
+        if (isFinal && text.trim().isNotEmpty) {
+          _finish(submit: true);
         }
       },
     );
     if (!started) {
-      ctl.setListening(false);
-      setState(() => _voiceNote = 'Could not start the microphone. Please type your command.');
+      await _finish(submit: false);
+      if (mounted) {
+        setState(() => _voiceNote = 'Could not start the microphone. Please type your command.');
+      }
     }
   }
 
-  Future<void> _onVoiceError(String e, Lang lang, bool onDeviceOnly) async {
-    if (!mounted) return;
+  /// Ends the session. If words were heard but never marked "final" by the
+  /// phone, they are still used (this was the cause of lost commands).
+  Future<void> _finish({required bool submit}) async {
+    if (!_session) return;
+    _session = false;
     final ctl = ref.read(assistantProvider.notifier);
+    final svc = ref.read(svcProvider);
+    await svc.voice.stopListening();
+    if (mounted) setState(() => _level = 0);
     ctl.setListening(false);
+    if (submit && _lastText.trim().isNotEmpty) {
+      final c = _candidates();
+      _lastText = '';
+      _lastAlts = const [];
+      ctl.submitVoice(c);
+    } else {
+      ctl.setPartial('');
+    }
+  }
+
+  Future<void> _onEnded() async {
+    if (!_session || !mounted) return;
+    if (_lastText.trim().isNotEmpty) {
+      await _finish(submit: true);
+      return;
+    }
+    await _restartOrGiveUp();
+  }
+
+  Future<void> _restartOrGiveUp() async {
+    if (!_session || !mounted || _restarting) return;
+    final elapsed = DateTime.now().difference(_sessionStart).inSeconds;
+    if (elapsed < 25 && _restarts < 5) {
+      _restarting = true;
+      _restarts++;
+      await Future.delayed(const Duration(milliseconds: 350));
+      _restarting = false;
+      if (_session && mounted && !ref.read(svcProvider).voice.isListening) {
+        await _listenOnce();
+      }
+    } else {
+      await _finish(submit: false);
+      if (mounted) {
+        setState(() => _voiceNote =
+            'I could not hear you. Move closer to the phone, tap the mic and speak again, or type below.');
+      }
+    }
+  }
+
+  Future<void> _onVoiceError(String e) async {
+    if (!mounted || !_session) return;
     if (e == 'error_no_match' || e == 'error_speech_timeout') {
-      setState(() => _voiceNote = 'I did not hear anything clearly. Tap the mic and speak again.');
+      if (_lastText.trim().isNotEmpty) {
+        await _finish(submit: true);
+      } else {
+        await _restartOrGiveUp();
+      }
       return;
     }
     if (e == 'error_permission') {
-      setState(() => _voiceNote =
-          'Microphone permission is off. Turn it on in Android Settings → Apps → LocalBiz AI → Permissions.');
+      await _finish(submit: false);
+      if (mounted) {
+        setState(() => _voiceNote =
+            'Microphone permission is off. Turn it on in Android Settings → Apps → LocalBiz AI → Permissions.');
+      }
       return;
     }
     final languageProblem = e == 'error_language_unavailable' ||
         e == 'error_language_not_supported' ||
         e.contains('language');
-    if (onDeviceOnly && languageProblem && !_askingConsent) {
+    if (_onDevice && languageProblem && !_askingConsent) {
       _askingConsent = true;
+      final lang = _lang ?? Languages.byCode(ref.read(langProvider));
       final allow = await askConfirm(
         context,
         'Offline speech is not installed',
@@ -144,14 +235,21 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
         cancel: 'Not now',
       );
       _askingConsent = false;
-      if (allow && mounted) {
-        await _startListening(onDeviceOnly: false);
-      } else if (mounted) {
-        setState(() => _voiceNote = 'Voice is off for now. You can type your command below.');
+      if (allow && mounted && _session) {
+        _onDevice = false;
+        await _listenOnce();
+      } else {
+        await _finish(submit: false);
+        if (mounted) {
+          setState(() => _voiceNote = 'Voice is off for now. You can type your command below.');
+        }
       }
       return;
     }
-    setState(() => _voiceNote = 'Voice problem ($e). Please try again, or type your command.');
+    await _finish(submit: false);
+    if (mounted) {
+      setState(() => _voiceNote = 'Voice problem ($e). Please try again, or type your command.');
+    }
   }
 
   Future<void> _confirm() async {
@@ -270,6 +368,17 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                       const SizedBox(width: 10),
                       Text(tr(ref, 'listening'),
                           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: _level,
+                            minHeight: 6,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
                     ]),
                   if (st.busy && !st.listening)
                     Row(children: [
@@ -317,6 +426,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => ReceiptScreen(billId: st.lastBillId!)))),
             ),
+          if (MediaQuery.of(context).viewInsets.bottom == 0)
           Container(
             color: Colors.white,
             height: 52,
@@ -339,8 +449,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
           ),
           Container(
             color: Colors.white,
-            padding: EdgeInsets.fromLTRB(
-                12, 6, 12, 10 + MediaQuery.of(context).viewInsets.bottom),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: Row(
               children: [
                 Expanded(
