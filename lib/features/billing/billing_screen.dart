@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
@@ -35,7 +36,7 @@ class BillingScreen extends ConsumerWidget {
       return;
     }
     final txt = await askText(context, '${chosen.name} — quantity',
-        label: 'Quantity (${chosen.unit})', initial: '1');
+        label: 'Quantity (${chosen.unit})', initial: '1', numeric: true);
     if (txt == null) return;
     final q = Qty.parse(txt);
     if (q == null || q <= 0) {
@@ -48,29 +49,54 @@ class BillingScreen extends ConsumerWidget {
   }
 
   Future<void> _discount(BuildContext context, WidgetRef ref) async {
-    final txt = await askText(context, 'Discount',
-        label: 'Amount (${Money.symbol}), or percent like 10%');
-    if (txt == null) return;
+    final ctl = TextEditingController();
+    var percent = false;
+    final r = await showDialog<(bool, String)>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSt) => AlertDialog(
+          title: const Text('Discount'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(value: false, label: Text('Amount (${Money.symbol})')),
+                  const ButtonSegment(value: true, label: Text('Percent (%)')),
+                ],
+                selected: {percent},
+                onSelectionChanged: (v) => setSt(() => percent = v.first),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: ctl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                decoration: InputDecoration(labelText: percent ? 'Percent' : 'Amount'),
+                onSubmitted: (v) => Navigator.pop(c, (percent, v)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(c, (percent, ctl.text)),
+                child: const Text('Apply')),
+          ],
+        ),
+      ),
+    );
+    if (r == null || r.$2.trim().isEmpty) return;
     final d = ref.read(billDraftProvider);
-    final t = txt.trim();
-    if (t.endsWith('%')) {
-      final v = Money.parse(t.substring(0, t.length - 1));
-      if (v == null || v > 10000) {
-        if (context.mounted) toast(context, 'Invalid percent', error: true);
-        return;
-      }
-      // 10.5% -> 1050 basis points (v is in "paise" of percent)
-      ref.read(billDraftProvider.notifier).set(
-          d.copyWith(discountMode: 'percent', discountValue: v));
-    } else {
-      final v = Money.parse(t);
-      if (v == null) {
-        if (context.mounted) toast(context, 'Invalid amount', error: true);
-        return;
-      }
-      ref.read(billDraftProvider.notifier).set(
-          d.copyWith(discountMode: 'amount', discountValue: v));
+    final v = Money.parse(r.$2.trim());
+    if (v == null || (r.$1 && v > 10000)) {
+      if (context.mounted) toast(context, 'Enter a valid number', error: true);
+      return;
     }
+    // percent is stored in basis points: 10.5% -> 1050
+    ref.read(billDraftProvider.notifier).set(
+        d.copyWith(discountMode: r.$1 ? 'percent' : 'amount', discountValue: v));
   }
 
   Future<void> _complete(BuildContext context, WidgetRef ref, BillTotals t) async {
