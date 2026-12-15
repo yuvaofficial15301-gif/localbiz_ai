@@ -51,10 +51,10 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
       ),
     );
     if (p == null || !mounted) return;
-    final qtyTxt = await askText(context, '${p.name} — quantity bought', label: 'Quantity (${p.unit})');
+    final qtyTxt = await askText(context, '${p.name} — quantity bought', label: 'Quantity (${p.unit})', numeric: true);
     if (qtyTxt == null) return;
     final costTxt = await askText(context, 'Purchase price per ${p.unit}',
-        label: 'Cost (${Money.symbol})');
+        label: 'Cost (${Money.symbol})', numeric: true);
     if (costTxt == null) return;
     final q = Qty.parse(qtyTxt);
     final c = Money.parse(costTxt);
