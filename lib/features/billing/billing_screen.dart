@@ -36,7 +36,7 @@ class BillingScreen extends ConsumerWidget {
       return;
     }
     final txt = await askText(context, '${chosen.name} — quantity',
-        label: 'Quantity (${chosen.unit})',numeric: true);
+        label: 'Quantity (${chosen.unit})', initial: '1', numeric: true);
     if (txt == null) return;
     final q = Qty.parse(txt);
     if (q == null || q <= 0) {
